@@ -30,10 +30,10 @@ jobs:
     # secret: inherit
 
   # (2) SECRET SCANNING
-  # secret-scanning:
-    # name: Secret Scanning
-    # uses: ./.github/workflows/secret-scanning.yml
-    # needs: unit-test
+  secret-scanning:
+    name: Secret Scanning
+    uses: ./.github/workflows/secret-scanning.yml
+    needs: unit-test
 
 
   # (3) SECURITY SCAN (SAST + TRIVY)
