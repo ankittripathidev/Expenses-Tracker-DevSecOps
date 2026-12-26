@@ -37,9 +37,10 @@ jobs:
 
 
   # (3) SECURITY SCAN (SAST + TRIVY)
-  # security-scan:
-    # name: Security Scan tests
-    # uses: ./.github/workflows/security-scan.yml
+  security-scan:
+    name: Security Scan tests
+    uses: ./.github/workflows/security-scan.yml
+    needs: secret-scanning
 
 
   # (4) SonarQube Analysis
