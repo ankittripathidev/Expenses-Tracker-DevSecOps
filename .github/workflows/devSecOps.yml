@@ -23,6 +23,10 @@ jobs:
     name: Code Quality Testing
     uses: ./.github/workflows/code-quality-tests.yml
 
+  unit-test:
+    name: MySQL + JUnit/Spring Boot Tests
+    uses: ./.github/workflows/test.yml
+    needs: code-quality-tests
 
   # (2) SECRET SCANNING
   secret-scanning:
