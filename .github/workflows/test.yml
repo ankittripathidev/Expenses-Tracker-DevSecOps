@@ -55,7 +55,7 @@ jobs:
       - name: Run Maven Tests
         run: ./mvnw -B clean verify
         env:
-          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/expenses_tracker
+          SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/expenses_tracker
           SPRING_DATASOURCE_USERNAME: root
           SPRING_DATASOURCE_PASSWORD: root
 
