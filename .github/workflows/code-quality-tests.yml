@@ -42,5 +42,14 @@ jobs:
         run: ./mvnw -B checkstyle:check
 
       # MAVEN BUILD SKIP TESTS
-      - name: Build with Maven
-        run: ./mvnw clean package -DskipTests
+      # - name: Build with Maven
+        # run: ./mvnw clean package -DskipTests
+      
+      # COMPILE APPLICATION
+      - name: Maven Compile
+        run: ./mvnw -B clean compile
+
+      # PACKAGE APPLICATION (SKIP TESTS)
+      - name: Maven Package
+        run: ./mvnw -B package -DskipTests
+ 
