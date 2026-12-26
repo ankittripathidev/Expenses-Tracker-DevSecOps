@@ -34,6 +34,10 @@ jobs:
       # MAVEN VERIFICATION
       - name: Maven Verify
         run: ./mvnw -B clean verify -DskipTests
+         
+      # ===========================================
+      # METHOD 1: GITHUB ACTIONS - SONARQUBE SCAN
+      # ===========================================
 
       # SONARQUBE ANALYSIS
       # - name: SonarQube Analysis
@@ -41,6 +45,11 @@ jobs:
         # env:
           # SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           # SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+
+
+      # ===========================================
+      # METHOD 2: MAVEN - SONARQUBE SCANNER PLUGIN
+      # ===========================================
 
       # MAVEN VERIFICATION + SONARQUBE ANALYSIS
       - name: Maven Verify and SonarQube Analysis
