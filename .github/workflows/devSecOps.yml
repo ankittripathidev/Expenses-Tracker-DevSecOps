@@ -51,7 +51,7 @@ jobs:
 
 
   # ===============================
-  # CD ━━━  (Continuous Deployment
+  # CD ━━━  (Continuous Deployment)
   # ================================
   # (6) Deployment to EC2
   deploy:
