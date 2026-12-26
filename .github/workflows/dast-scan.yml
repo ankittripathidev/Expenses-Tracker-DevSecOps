@@ -1,8 +1,8 @@
-# =================================================================================================================
-# Goal (8) ━━━ DAST (Dynamic Application Security Testing) – Identify OWASP Top 10 Issues in My Running Application
-# ==================================================================================================================
+# ==========================================================
+# Goal (7) ━━━ DAST (Dynamic Application Security Testing)
+# ==========================================================
 
-name: DAST-OWASP-ZAP
+name: DAST-OWASP-ZAP-Scan
 
 on:
   workflow_call:
