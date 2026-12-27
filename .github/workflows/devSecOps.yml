@@ -42,7 +42,7 @@ jobs:
       - security-scan
     uses: ./.github/workflows/testing.yml
 
-  # (4) SonarQube Analysis
+  # (5) SonarQube Analysis
   sonarqube-analysis:
     name: SonarQube Vulnerability Analysis
     needs:
@@ -50,7 +50,7 @@ jobs:
     uses: ./.github/workflows/sonarqube-scan.yml
     secrets: inherit
 
-  # (5) Docker Build, Scan Push
+  # (6) Docker Build, Scan Push
   docker-build-push:
     name: Docker-Build, Security-Scan, Push-Docker-Images
     needs:
@@ -58,10 +58,10 @@ jobs:
     uses: ./.github/workflows/docker-build-push.yml
     secrets: inherit
 
-  # ===============================
+  # ================================
   # CD ━━━  (Continuous Deployment)
   # ================================
-  # (6) Deployment to EC2
+  # (7) Deployment to EC2
   deploy:
     name: Deploy to EC2
     needs:
@@ -69,7 +69,7 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
 
-  # (7) DAST-SCAN
+  # (8) DAST-SCAN
   dast-scan:
     name: DAST - OWASP ZAP Scan
     needs:
