@@ -1,0 +1,72 @@
+# =============================================
+# Goal (2) ━━━ MySQL + JUnit/Spring Boot Tests
+# =============================================
+
+name: Testing
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  testing:
+    name: MySQL Integration and Unit Tests
+    runs-on: ubuntu-latest
+
+    # MYSQL DATABASE SERVICE
+    services:
+      mysql:
+        image: mysql:8.0
+
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: expenses_tracker
+
+        ports:
+          - 3306:3306
+
+        # WAIT FOR MYSQL TO BECOME HEALTHY
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      # CHECKOUT SOURCE CODE
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      # JAVA SETUP
+      - name: Setup Java (JDK 25)
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: temurin
+          cache: maven
+
+      # MAVEN WRAPPER PERMISSION
+      - name: Give Maven Wrapper Permission
+        run: chmod +x mvnw
+
+      # RUN JUNIT AND SPRING BOOT TESTS
+      - name: Run Maven Tests
+        run: ./mvnw -B clean verify
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/expenses_tracker
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: root
+
+      # UPLOAD TEST REPORTS
+      - name: Upload Maven Test Reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 5

@@ -33,15 +33,28 @@ jobs:
     name: Security Scan tests
     uses: ./.github/workflows/security-scan.yml
 
+  # (4) JUNIT + SPRING BOOT TESTING
+  testing:
+    name: MySQL Integration and Unit Tests
+    needs:
+      - code-quality-tests
+      - secret-scanning
+      - security-scan
+    uses: ./.github/workflows/testing.yml
+
   # (4) SonarQube Analysis
   sonarqube-analysis:
     name: SonarQube Vulnerability Analysis
+    needs:
+      - testing
     uses: ./.github/workflows/sonarqube-scan.yml
     secrets: inherit
 
   # (5) Docker Build, Scan Push
   docker-build-push:
     name: Docker-Build, Security-Scan, Push-Docker-Images
+    needs:
+      - sonarqube-analysis
     uses: ./.github/workflows/docker-build-push.yml
     secrets: inherit
 
