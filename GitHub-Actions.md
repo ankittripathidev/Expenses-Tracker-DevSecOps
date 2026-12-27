@@ -4,16 +4,18 @@
 
 **Technology Stack:** Java 25, Spring Boot, Maven, Thymeleaf, MySQL, Nginx and Docker.
 
-## Step 1. Create AWS EC2 Instance
+---
+
+# Step 1. Create AWS EC2 Instance
 
 - Instance Name: `Expenses-Tracker-DevSecOps`
 - OS: Ubuntu
-- RAM: 4 GB minimum
+- RAM: 4 GB minimum (8 GB recommended for running all services together)
 - Architecture: x64
 
 **Note:** Running the application, GitHub runner and SonarQube together can require more than 4 GB RAM. Monitor memory usage and resize the instance if necessary.
 
-## Step 2. Install Docker & Docker Compose
+# Step 2. Install Docker & Docker Compose
 
 ```bash
 sudo apt update -y
@@ -32,7 +34,7 @@ docker compose version
 docker ps
 ```
 
-## Step 3. Configure Self-Hosted GitHub Actions Runner
+# Step 3. Configure Self-Hosted GitHub Actions Runner
 
 Navigate to:
 
@@ -84,15 +86,35 @@ Verify: **GitHub → Settings → Actions → Runners → Idle / Online**
 
 ---
 
-## Step 4. SonarQube Community Server Setup
+# Step 4. SonarQube Community Server Setup
 
-Run SonarQube on EC2:
+### Configure Linux Kernel Requirements
+
+Before starting SonarQube, configure the required virtual memory setting on EC2:
+
+```bash
+sudo sysctl -w vm.max_map_count=524288
+```
+
+To persist the setting:
+
+```bash
+echo "vm.max_map_count=524288" | sudo tee /etc/sysctl.d/99-sonarqube.conf
+sudo sysctl --system
+```
+
+### Run SonarQube on EC2
+
+Use persistent Docker volumes to preserve SonarQube data, plugins and configuration.
 
 ```bash
 docker run -d \
   --name SonarQube-Server \
   --restart always \
   -p 9000:9000 \
+  -v sonarqube_data:/opt/sonarqube/data \
+  -v sonarqube_logs:/opt/sonarqube/logs \
+  -v sonarqube_extensions:/opt/sonarqube/extensions \
   sonarqube:community
 ```
 
@@ -140,7 +162,7 @@ Navigate to:
 
 ---
 
-## Step 5. Create GitHub Actions Workflows
+# Step 5. Create GitHub Actions Workflows
 
 Create the workflow directory:
 
@@ -148,9 +170,9 @@ Create the workflow directory:
 mkdir -p .github/workflows
 ```
 
-Create the following seven reusable workflows.
+Create the following **eight reusable workflows**.
 
-### Goal 1 – Code Quality & Maven Build
+## Goal 1 – Code Quality & Maven Build
 
 **File:** `code-quality-tests.yml`
 
@@ -207,7 +229,7 @@ jobs:
 
 **Note:** `-DskipTests` skips test execution. This workflow builds and packages the application but does not run unit tests.
 
-### Goal 2 – Secret Scanning
+## Goal 2 – Secret Scanning
 
 **File:** `secret-scanning.yml`
 
@@ -242,19 +264,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### Goal 3 – SAST & Filesystem Vulnerability Scanning
+## Goal 3 – SAST & Filesystem Vulnerability Scanning
 
 **File:** `security-scan.yml`
 
 **Tools: CodeQL & Trivy**
 
-**SAST – CodeQL**
+### SAST – CodeQL
 
 - Analyze Java source code.
 - Perform static application security analysis.
 - Upload findings to GitHub Code Scanning.
 
-**Filesystem Scan – Trivy**
+### Filesystem Scan – Trivy
 
 - Resolve Maven dependencies.
 - Build the application.
@@ -291,7 +313,7 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: java
-          build-mode: none
+          build-mode: autobuild
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
@@ -349,7 +371,103 @@ jobs:
 
 **Note:** Trivy uses `exit-code: "0"` here, so findings are reported but do not fail the job.
 
-### Goal 4 – SonarQube Code Analysis
+## Goal 4 – MySQL + JUnit/Spring Boot Testing
+
+**File:** `testing.yml`
+
+**Tools: MySQL 8.0, JUnit 5 & Spring Boot Test**
+
+- Start MySQL database using GitHub Actions service containers.
+- Create the `expenses_tracker` database.
+- Wait for MySQL health check.
+- Setup Java 25 using Temurin.
+- Run Maven JUnit and Spring Boot tests.
+- Generate Surefire and Failsafe test reports.
+- Upload test reports as GitHub Actions artifacts.
+
+```yaml
+# =============================================
+# Goal (4) ━━━ MySQL + JUnit/Spring Boot Tests
+# =============================================
+
+name: Testing
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  testing:
+    name: MySQL Integration and Unit Tests
+    runs-on: ubuntu-latest
+
+    # MYSQL DATABASE SERVICE
+    services:
+      mysql:
+        image: mysql:8.0
+
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: expenses_tracker
+
+        ports:
+          - 3306:3306
+
+        # WAIT FOR MYSQL TO BECOME HEALTHY
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      # CHECKOUT SOURCE CODE
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      # JAVA SETUP
+      - name: Setup Java (JDK 25)
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: temurin
+          cache: maven
+
+      # MAVEN WRAPPER PERMISSION
+      - name: Give Maven Wrapper Permission
+        run: chmod +x mvnw
+
+      # RUN JUNIT AND SPRING BOOT TESTS
+      - name: Run Maven Tests
+        run: ./mvnw -B clean verify
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/expenses_tracker
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: root
+
+      # UPLOAD TEST REPORTS
+      - name: Upload Maven Test Reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 5
+```
+
+**Important:**
+
+- `127.0.0.1:3306` is correct because the GitHub Actions job runs directly on the hosted runner.
+- Make sure Spring Boot reads the supplied datasource environment variables.
+- Surefire runs ordinary unit tests. Failsafe runs integration tests when its plugin and test naming conventions are configured.
+- `mvn clean verify` executes the complete Maven verification lifecycle.
+
+## Goal 5 – SonarQube Code Analysis
 
 **File:** `sonarqube-scan.yml`
 
@@ -403,7 +521,7 @@ jobs:
 
 **Note:** This workflow uses the Maven SonarQube Scanner plugin. The alternative `SonarSource/sonarqube-scan-action` method is not used here.
 
-### Goal 5 – Docker Build, Security Scan & Push
+## Goal 6 – Docker Build, Security Scan & Push
 
 **File:** `docker-build-push.yml`
 
@@ -481,11 +599,11 @@ jobs:
 ankittripathidocker/expenses-tracker:latest
 ```
 
-### Goal 6 – Continuous Deployment to AWS EC2
+## Goal 7 – Continuous Deployment to AWS EC2
 
 **File:** `deploy.yml`
 
-<mark>**IMPORTANT: Runs on the self-hosted GitHub Actions runner installed on AWS EC2.**</mark>
+**IMPORTANT: Runs on the self-hosted GitHub Actions runner installed on AWS EC2.**
 
 Steps:
 
@@ -536,8 +654,9 @@ jobs:
 - Keep the existing production `.env` file on EC2.
 - Do not overwrite production credentials with `.env.example`.
 - Ensure the Compose file references the correct Docker Hub image and environment variables.
+- Ensure the Compose file and application configuration are available in the runner workspace.
 
-### Goal 7 – DAST with OWASP ZAP
+## Goal 8 – DAST with OWASP ZAP
 
 **File:** `dast-scan.yml`
 
@@ -589,14 +708,18 @@ jobs:
 
 ---
 
-## Step 6. Main Workflow – Call All Reusable Workflows
+# Step 6. Main Workflow – Call All Reusable Workflows
 
 **File:** `devSecOps.yml`
 
 Pipeline trigger: Push to `main`.
 
 ```yaml
-name: Expenses-Tracker-DevSecOps-Pipeline
+# ===========================================================================
+# Expenses-Tracker-App ━━━ Complete DevSecOps CI/CD Pipeline
+# ===========================================================================
+
+name: DevSecOps-CI/CD-Pipeline
 
 on:
   push:
@@ -610,12 +733,12 @@ permissions:
 
 jobs:
   # ===============================
-  # CI - CONTINUOUS INTEGRATION
+  # CI ━━━ (Continuous Integration)
   # ===============================
 
-  # (1) CODE QUALITY & BUILD
+  # (1) CODE QUALITY TESTING
   code-quality-tests:
-    name: Code Quality & Maven Build
+    name: Code Quality Testing
     uses: ./.github/workflows/code-quality-tests.yml
 
   # (2) SECRET SCANNING
@@ -623,33 +746,41 @@ jobs:
     name: Secret Scanning
     uses: ./.github/workflows/secret-scanning.yml
 
-  # (3) SECURITY SCANNING
+  # (3) SECURITY SCAN (SAST + TRIVY)
   security-scan:
-    name: SAST & Trivy Filesystem Scan
+    name: Security Scan Tests
     uses: ./.github/workflows/security-scan.yml
 
-  # (4) SONARQUBE ANALYSIS
-  sonarqube-analysis:
-    name: SonarQube Analysis
-    uses: ./.github/workflows/sonarqube-scan.yml
-    secrets: inherit
-
-  # (5) DOCKER BUILD, SCAN & PUSH
-  docker-build-push:
-    name: Docker Build, Scan & Push
+  # (4) JUNIT + SPRING BOOT TESTING
+  testing:
+    name: MySQL Integration and Unit Tests
     needs:
       - code-quality-tests
       - secret-scanning
       - security-scan
+    uses: ./.github/workflows/testing.yml
+
+  # (5) SONARQUBE ANALYSIS
+  sonarqube-analysis:
+    name: SonarQube Vulnerability Analysis
+    needs:
+      - testing
+    uses: ./.github/workflows/sonarqube-scan.yml
+    secrets: inherit
+
+  # (6) DOCKER BUILD, SCAN & PUSH
+  docker-build-push:
+    name: Docker-Build, Security-Scan, Push-Docker-Images
+    needs:
       - sonarqube-analysis
     uses: ./.github/workflows/docker-build-push.yml
     secrets: inherit
 
-  # ===============================
-  # CD - CONTINUOUS DEPLOYMENT
-  # ===============================
+  # ================================
+  # CD ━━━ (Continuous Deployment)
+  # ================================
 
-  # (6) DEPLOY TO AWS EC2
+  # (7) DEPLOYMENT TO EC2
   deploy:
     name: Deploy to EC2
     needs:
@@ -657,7 +788,7 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
 
-  # (7) DAST - OWASP ZAP
+  # (8) DAST-SCAN
   dast-scan:
     name: DAST - OWASP ZAP Scan
     needs:
@@ -668,14 +799,16 @@ jobs:
 
 **Pipeline execution:**
 
-- Goals 1–4 run in parallel.
-- Goal 5 runs only after all four CI workflows succeed.
-- Goal 6 deploys the Docker image to EC2.
-- Goal 7 scans the deployed application.
+- Goals 1–3 run in parallel.
+- Goal 4 runs after Goals 1–3 succeed.
+- Goal 5 runs after JUnit and Spring Boot tests succeed.
+- Goal 6 runs after SonarQube analysis succeeds.
+- Goal 7 deploys the Docker image to EC2.
+- Goal 8 scans the deployed application.
 
 ---
 
-## Step 7. GitHub Actions Secrets & Variables
+# Step 7. GitHub Actions Secrets & Variables
 
 Navigate to:
 
@@ -712,7 +845,7 @@ Navigate to:
 
 ---
 
-## Step 8. Environment Configuration
+# Step 8. Environment Configuration
 
 **File:** `.env.example`
 
@@ -747,9 +880,11 @@ spring.datasource.url=jdbc:mysql://mysql:3306/expenses_tracker?useSSL=false&serv
 
 The MySQL service name, database name and credentials must match your actual `docker-compose.yml` and Spring Boot configuration.
 
+**Important:** The GitHub Actions MySQL service uses separate temporary test credentials. It does not use the production EC2 `.env` file.
+
 ---
 
-## Step 9. CI/CD Pipeline Overview
+# Step 9. CI/CD Pipeline Overview
 
 ### Continuous Integration (CI)
 
@@ -757,18 +892,18 @@ The MySQL service name, database name and credentials must match your actual `do
 2. Secret Scanning – Gitleaks
 3. SAST – CodeQL
 4. Filesystem Vulnerability Scanning – Trivy
-5. Code Analysis – SonarQube
-6. Dockerfile Linting – Hadolint
-7. Container Image Scanning – Trivy
+5. Unit & Integration Testing – JUnit 5 + Spring Boot + MySQL
+6. Code Analysis – SonarQube
 
-### Continuous Deployment (CD)
+### Build and Deployment (CD)
 
-1. Docker Image Build
-2. Docker Image Security Scan
-3. Push Image to Docker Hub
-4. Deploy to AWS EC2
-5. Docker Compose
-6. DAST – OWASP ZAP
+1. Dockerfile Linting – Hadolint
+2. Docker Image Build
+3. Docker Image Security Scanning – Trivy
+4. Push Image to Docker Hub
+5. Deploy to AWS EC2
+6. Docker Compose
+7. DAST – OWASP ZAP
 
 ### Security Scanning Overview
 
@@ -777,6 +912,8 @@ The MySQL service name, database name and credentials must match your actual `do
 | Code Quality | Spotless, Checkstyle | Formatting and code quality |
 | SAST | CodeQL | Static security analysis |
 | Secrets | Gitleaks | Secret detection |
+| Testing | JUnit 5, Spring Boot Test | Unit and integration testing |
+| Database Testing | MySQL 8.0 | Database integration |
 | Filesystem | Trivy | Dependency and misconfiguration scanning |
 | Code Analysis | SonarQube | Code quality and security analysis |
 | Dockerfile | Hadolint | Dockerfile linting |
@@ -785,7 +922,7 @@ The MySQL service name, database name and credentials must match your actual `do
 
 ---
 
-## Step 10. EC2 Restart – Important Checklist
+# Step 10. EC2 Restart – Important Checklist
 
 **EC2 public IP may change after stopping and starting the instance.**
 
@@ -859,10 +996,34 @@ docker compose up -d
 
 ---
 
-## Project Objective
+**Final Workflow Directory Structure**
 
-Build an automated DevSecOps CI/CD pipeline for a Java Spring Boot Expenses Tracker application using Maven, Thymeleaf, MySQL and Nginx, integrating code quality checks, SAST, secret scanning, filesystem and container vulnerability scanning, SonarQube analysis, Docker image publishing, AWS EC2 deployment and OWASP ZAP DAST.
+```text
+.github/
+└── workflows/
+    ├── devSecOps.yml
+    ├── code-quality-tests.yml
+    ├── secret-scanning.yml
+    ├── security-scan.yml
+    ├── testing.yml
+    ├── sonarqube-scan.yml
+    ├── docker-build-push.yml
+    ├── deploy.yml
+    └── dast-scan.yml
+```
 
-**Architecture:** Developer → GitHub Actions → Code Quality & Security Scanning → SonarQube → Docker Build & Push → Docker Hub → AWS EC2 Deployment → OWASP ZAP DAST.
+**Total: 1 Main Workflow + 8 Reusable Workflows.**
+
+---
+
+# Project Objective
+
+Build an automated DevSecOps CI/CD pipeline for a Java Spring Boot Expenses Tracker application using Maven, Thymeleaf, MySQL and Nginx, integrating code quality checks, JUnit testing, SAST, secret scanning, filesystem and container vulnerability scanning, SonarQube analysis, Docker image publishing, AWS EC2 deployment and OWASP ZAP DAST.
+
+**Architecture:**
+
+Developer → GitHub Actions → Code Quality & Security Scanning → MySQL + JUnit Testing → SonarQube → Docker Build & Scan → Docker Hub → AWS EC2 Deployment → OWASP ZAP DAST.
+
+**Pipeline Diagram:**
 
 ![DevSecOps GitHub-Actions CI/CD Pipeline](screenshots/devsecops.png)
